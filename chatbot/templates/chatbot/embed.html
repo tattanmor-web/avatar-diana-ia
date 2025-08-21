@@ -1,0 +1,329 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Avatar IA Embed</title>
+    <style>
+        /* --- AJUSTES MÍNIMOS PARA EL IFRAME --- */
+        html, body {
+            margin: 0;
+            overflow: hidden;
+            background-color: transparent;
+        }
+
+        /* En lugar de un fondo sólido, usamos uno semi-transparente para una mejor integración */
+        #start-screen {
+            background-color: rgba(0, 0, 0, 0.85) !important;
+            backdrop-filter: blur(5px);
+        }
+        #calling-screen {
+            background-color: rgba(0, 0, 0, 0.85) !important;
+            backdrop-filter: blur(5px);
+        }
+        
+        /* --- ESTILOS ORIGINALES (INTACTOS) --- */
+        #start-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center; z-index: 10001;
+        }
+        #start-button {
+            font-size: 1.5em; padding: 20px 40px; cursor: pointer; background-color: #28a745;
+            color: white; border: none; border-radius: 50px; font-weight: bold;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            transition: transform 0.2s;
+        }
+        #start-button:hover { transform: scale(1.05); }
+        #calling-screen {
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            flex-direction: column; justify-content: center; align-items: center;
+            z-index: 10000; color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            opacity: 1; transition: opacity 0.5s ease-out;
+        }
+        #calling-pfp { width: 160px; height: 160px; border-radius: 50%; border: 4px solid white; margin-bottom: 25px; }
+        #calling-name { font-size: 2.8em; margin: 10px 0; font-weight: bold; }
+        #calling-status { font-size: 1.3em; color: #b0b0b0; letter-spacing: 2px; }
+        #controls, #openChatDropdownBtn { visibility: hidden; }
+        #scene-container { width: 100vw; height: 100vh; }
+        #controls { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); text-align: center; }
+        #talk-button { padding: 20px; font-size: 2em; cursor: pointer; border-radius: 50%; width: 100px; height: 100px; background-color: #007bff; color: white; border: none; transition: background-color 0.3s, transform 0.2s; }
+        #talk-button.recording { background-color: #dc3545; transform: scale(1.1); }
+        #status { margin-top: 10px; color: #aaa; font-family: sans-serif; background-color: rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 5px; }
+        #chatDropdown { position: fixed; bottom: 20px; left: 30px; width: 320px; max-height: 400px; background: #fff; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); display: none; flex-direction: column; z-index: 9999; }
+        #chatDropdownHeader { background: #007bff; color: #fff; padding: 12px; border-radius: 12px 12px 0 0; cursor: pointer; font-weight: bold; user-select: none; display: flex; align-items: center; justify-content: space-between; }
+        #chatDropdownContent { flex: 1; overflow-y: auto; padding: 12px; background: #fafafa; max-height: 250px; }
+        #chatDropdownInput { display: flex; border-top: 1px solid #eee; background: #f5f5f5; padding: 8px; border-radius: 0 0 12px 12px; }
+        #chatDropdownInput input { flex: 1; border: none; border-radius: 6px; padding: 8px; margin-right: 8px; outline: none; background: #fff; }
+        #chatDropdownInput button { background: #007bff; color: #fff; border: none; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: bold; }
+        #openChatDropdownBtn { position: fixed; bottom: 20px; left: 30px; z-index: 9998; background: #007bff; color: #fff; border: none; border-radius: 50%; width: 60px; height: 60px; font-size: 1.5em; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.18); display: flex; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body>
+    <!-- ESTRUCTURA HTML (INTACTA) -->
+    <audio id="ringtone" src="{% static 'audio/ringtone.mp3' %}" loop preload="auto"></audio>
+    <div id="start-screen">
+        <button id="start-button">Iniciar Llamada</button>
+    </div>
+    <div id="calling-screen">
+        <img id="calling-pfp" src="{% static 'textures/diana.jpg' %}" alt="Avatar DIAN">
+        <h2 id="calling-name">DIAN</h2>
+        <p id="calling-status">calling...</p>
+    </div>
+    <div id="scene-container"></div>
+    <div id="controls">
+        <button id="talk-button" title="Mantén presionado para hablar">🎤</button>
+        <div id="status">Mantén presionado para hablar</div>
+    </div>
+    <button id="openChatDropdownBtn" title="Abrir chat">💬</button>
+    <div id="chatDropdown">
+        <div id="chatDropdownHeader">
+            <span>Chat</span>
+            <span id="closeChatDropdownBtn" style="cursor:pointer;">✖</span>
+        </div>
+        <div id="chatDropdownContent"></div>
+        <form id="chatDropdownInput" autocomplete="off">
+            <input type="text" id="chatDropdownTextInput" placeholder="Escribe tu mensaje..." />
+            <button type="submit">Enviar</button>
+        </form>
+    </div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+    </script>
+
+    <!-- LÓGICA JAVASCRIPT (INTACTA) -->
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        
+        console.log("SCRIPT INICIADO");
+
+        let scene, camera, renderer, avatar, headMesh;
+        let audioContext;
+        let audioQueue = [], visemeQueue = [], isPlaying = false, isThinking = false;
+        const clock = new THREE.Clock();
+        const csrftoken = "{{ csrf_token }}";
+        let neck, rightArm, leftArm;
+        let armsTalking = false;
+        let jawOpenIndex;
+        let teethMesh, initialTeethPosition;
+        
+        document.getElementById('start-button').addEventListener('click', async () => {
+            console.log("Botón 'Iniciar Llamada' presionado.");
+            const startScreen = document.getElementById('start-screen');
+            const callingScreen = document.getElementById('calling-screen');
+            const ringtone = document.getElementById('ringtone');
+
+            startScreen.style.display = 'none';
+            callingScreen.style.display = 'flex';
+            
+            console.log("Activando AudioContext...");
+            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+            if (audioContext.state === 'suspended') await audioContext.resume();
+            console.log("AudioContext activado. Estado:", audioContext.state);
+
+            console.log("Reproduciendo tono de llamada...");
+            ringtone.play().catch(e => console.error("Error al reproducir tono:", e));
+
+            console.log("Llamando a init() para crear la escena 3D...");
+            init();
+
+            setTimeout(() => {
+                console.log("Transición final iniciada (después de 4s).");
+                const controls = document.getElementById('controls');
+                const openChatBtn = document.getElementById('openChatDropdownBtn');
+                
+                ringtone.pause();
+                ringtone.currentTime = 0;
+                callingScreen.style.opacity = '0';
+                
+                controls.style.visibility = 'visible';
+                openChatBtn.style.visibility = 'visible';
+                
+                setTimeout(() => {
+                    callingScreen.style.display = 'none';
+                    console.log("Pantalla de llamada oculta. Forzando redimensionamiento...");
+                    onWindowResize();
+
+                    const welcomeMessage = "Hola, soy DIANA, asistente virtual de la DIAN basado en IA en que puedo asistirle hoy.";
+                    console.log("Iniciando saludo de bienvenida...");
+                    getSpeechOnly(welcomeMessage);
+                }, 500);
+
+            }, 4000);
+        });
+
+        function onWindowResize() {
+            if (camera && renderer) {
+                console.log("Redimensionando renderer y cámara.");
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            } else {
+                console.warn("Intento de redimensionar, pero la cámara o el renderer no existen aún.");
+            }
+        }
+        
+        function init() {
+            console.log("--- DENTRO DE INIT() ---");
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(25, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.getElementById('scene-container').appendChild(renderer.domElement);
+            console.log("Renderer y escena creados y añadidos al DOM.");
+
+            window.addEventListener('resize', onWindowResize);
+
+            // ... (el resto de la función init sigue igual) ...
+            const loaderTexture = new THREE.TextureLoader();
+            loaderTexture.load("{% static 'textures/background.jpg' %}", texture => { scene.background = texture; });
+            scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+            directionalLight.position.set(0, 5, 5);
+            scene.add(directionalLight);
+            camera.position.set(0, 1.6, 1.8); 
+            camera.lookAt(0, 1.45, 0);
+
+            const loader = new GLTFLoader();
+            const avatarUrl = "{{ avatar_url|safe }}";
+            console.log("Cargando modelo desde:", avatarUrl);
+
+            loader.load(
+                avatarUrl, 
+                // --- Callback de éxito ---
+                (gltf) => {
+                    console.log("✅ ¡MODELO CARGADO EXITOSAMENTE!", gltf);
+                    avatar = gltf.scene;
+                    scene.add(avatar);
+                    headMesh = avatar.getObjectByName('Wolf3D_Head');
+                    teethMesh = avatar.getObjectByName('Wolf3D_Teeth');
+                    neck = avatar.getObjectByName('Neck');
+                    rightArm = avatar.getObjectByName('RightArm');
+                    leftArm = avatar.getObjectByName('LeftArm');
+                    
+                    if(!headMesh) console.error("CRÍTICO: No se encontró 'Wolf3D_Head' en el modelo.");
+                    
+                    if (teethMesh) initialTeethPosition = teethMesh.position.clone();
+                    if (headMesh && headMesh.morphTargetDictionary) {
+                        startAutoBlink();
+                        jawOpenIndex = headMesh.morphTargetDictionary['jawOpen'];
+                    }
+                    setIdlePose();
+                },
+                // --- Callback de progreso (opcional pero útil) ---
+                (xhr) => {
+                    console.log(`Cargando modelo: ${(xhr.loaded / xhr.total * 100).toFixed(2)}%`);
+                },
+                // --- ¡EL CALLBACK DE ERROR MÁS IMPORTANTE! ---
+                (error) => {
+                    console.error("❌ ERROR CRÍTICO AL CARGAR EL MODELO:", error);
+                }
+            );
+
+            setupVoiceRecognition();
+            animate();
+            console.log("--- FIN DE INIT() ---");
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Añadimos una guarda para no intentar renderizar si la escena no está lista
+            if (!renderer || !scene || !camera) {
+                return;
+            }
+
+            if (avatar) {
+                const t = clock.getElapsedTime();
+                const lerpFactor = 0.05; 
+                avatar.rotation.y = Math.sin(t * 0.5) * 0.05;
+                avatar.position.y = Math.sin(t * 0.8) * 0.002;
+                if (isThinking) { if (neck) { neck.rotation.x = THREE.MathUtils.lerp(neck.rotation.x, -0.1, lerpFactor); neck.rotation.y = THREE.MathUtils.lerp(neck.rotation.y, -0.1, lerpFactor); } } else { if (neck) { neck.rotation.x = THREE.MathUtils.lerp(neck.rotation.x, 0.3, lerpFactor); neck.rotation.y = THREE.MathUtils.lerp(neck.rotation.y, 0, lerpFactor); } }
+                if (armsTalking && !isThinking) { const armWave = Math.sin(t * 2); if (rightArm) rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, 0.1 + armWave * 0.1, lerpFactor); if (leftArm) leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, -0.1 - armWave * 0.1, lerpFactor); const talkValue = Math.abs(Math.sin(t * 9)) * 0.1; if (jawOpenIndex !== undefined) headMesh.morphTargetInfluences[jawOpenIndex] = talkValue; if (teethMesh) teethMesh.position.y = initialTeethPosition.y - (talkValue * 1.0); } else { if (rightArm) rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, 0, lerpFactor); if (leftArm) leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, 0, lerpFactor); if (jawOpenIndex !== undefined) headMesh.morphTargetInfluences[jawOpenIndex] = THREE.MathUtils.lerp(headMesh.morphTargetInfluences[jawOpenIndex], 0, lerpFactor); if (teethMesh && initialTeethPosition) teethMesh.position.y = THREE.MathUtils.lerp(teethMesh.position.y, initialTeethPosition.y, lerpFactor); }
+            }
+            
+            renderer.render(scene, camera);
+        }
+        
+        const visemeMap = { sil: null, PP: 'mouthPressLeft', FF: 'mouthPucker', TH: 'mouthShrugUpper', DD: 'tongueOut', KK: 'jawOpen', CH: 'mouthShrugLower', SS: 'mouthStretchLeft', NN: 'jawOpen', RR: 'mouthFunnel', AA: 'jawOpen', E: 'mouthStretchRight', I: 'mouthSmileLeft', O: 'mouthFunnel', U: 'mouthPucker' };
+        function applyViseme(visemeName) { if (!headMesh) return; Object.values(visemeMap).forEach(name => { if (name) { const index = headMesh.morphTargetDictionary[name]; if (index !== undefined) headMesh.morphTargetInfluences[index] = 0; } }); if (visemeName && visemeMap[visemeName]) { const index = headMesh.morphTargetDictionary[visemeMap[visemeName]]; if (index !== undefined) headMesh.morphTargetInfluences[index] = 0.5; } }
+        function resetVisemes() { if (!headMesh) return; applyViseme('sil'); const idxSmileL = headMesh.morphTargetDictionary['mouthSmileLeft']; const idxSmileR = headMesh.morphTargetDictionary['mouthSmileRight']; if (idxSmileL !== undefined) headMesh.morphTargetInfluences[idxSmileL] = 0.35; if (idxSmileR !== undefined) headMesh.morphTargetInfluences[idxSmileR] = 0.15; }
+        function setIdlePose() { if (leftArm) leftArm.rotation.set(-5.1, 0, 0); if (rightArm) rightArm.rotation.set(-5.1, 0, 0); }
+        function setupVoiceRecognition() { const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SpeechRecognition) { document.getElementById('status').textContent = "Reconocimiento de voz no soportado."; return; } const recognition = new SpeechRecognition(); recognition.lang = 'es-ES'; recognition.continuous = false; recognition.interimResults = false; recognition.onresult = (event) => sendToServer(event.results[0][0].transcript); recognition.onstart = () => document.getElementById('talk-button').classList.add('recording'); recognition.onend = () => document.getElementById('talk-button').classList.remove('recording'); document.getElementById('talk-button').addEventListener('click', () => { if (!isPlaying) recognition.start(); }); }
+        async function getSpeechOnly(message) {
+            if (isPlaying) return;
+            document.getElementById('status').textContent = 'Pensando...';
+            isPlaying = true;
+            isThinking = true;
+            armsTalking = false;
+            audioQueue = [];
+            visemeQueue = [];
+            addTTSMessage(message);
+            try {
+                const response = await fetch("{% url 'generate_speech' %}", {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': csrftoken, 'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: `message=${encodeURIComponent(message)}`
+                });
+                if (!response.ok) throw new Error(`Error del servidor: ${response.statusText}`);
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const parts = buffer.split('\n--frame--\n');
+                    buffer = parts.pop();
+                    for (const part of parts) {
+                        if (!part) continue;
+                        try {
+                            const json = JSON.parse(part);
+                            if (json.audio) audioQueue.push(atob(json.audio));
+                            if (json.visemes) visemeQueue.push(...json.visemes);
+                        } catch (e) { console.error("Error al procesar parte del stream:", part, e); }
+                    }
+                }
+                playFromQueue();
+            } catch (error) {
+                console.error("Error en getSpeechOnly:", error);
+                document.getElementById('status').textContent = 'Error de comunicación.';
+                isPlaying = false;
+                isThinking = false;
+            }
+        }
+        async function sendToServer(userMessage) { if (isPlaying) return; document.getElementById('status').textContent = 'Pensando...'; isPlaying = true; isThinking = true; armsTalking = false; audioQueue = []; visemeQueue = []; let ttsShown = false; try { const response = await fetch("{% url 'process_audio' %}", { method: 'POST', headers: {'X-CSRFToken': csrftoken, 'Content-Type': 'application/x-www-form-urlencoded'}, body: `message=${encodeURIComponent(userMessage)}` }); if (!response.ok) throw new Error(`Error del servidor: ${response.statusText}`); const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ''; while (true) { const { done, value } = await reader.read(); if (done) break; buffer += decoder.decode(value, { stream: true }); const parts = buffer.split('\n--frame--\n'); buffer = parts.pop(); for (const part of parts) { if (!part) continue; try { const json = JSON.parse(part); if (json.audio) audioQueue.push(atob(json.audio)); if (json.visemes) visemeQueue.push(...json.visemes); if (json.text && !ttsShown) { addTTSMessage(json.text); ttsShown = true; } } catch (e) { console.error("Error al procesar parte del stream:", part, e); } } } playFromQueue(); } catch (error) { console.error("Error en sendToServer:", error); document.getElementById('status').textContent = 'Error de comunicación.'; isPlaying = false; isThinking = false; } }
+        function playFromQueue() {
+            isThinking = false; 
+            if (audioQueue.length === 0) { isPlaying = false; document.getElementById('status').textContent = 'Mantén presionado para hablar'; resetVisemes(); armsTalking = false; return; }
+            document.getElementById('status').textContent = 'Hablando...'; armsTalking = true;
+            const rawPcmString = audioQueue.shift();
+            const pcmData = new Uint8Array(rawPcmString.length);
+            for (let i = 0; i < rawPcmString.length; i++) { pcmData[i] = rawPcmString.charCodeAt(i); }
+            const audioBuffer = audioContext.createBuffer(1, pcmData.length / 2, 24000);
+            const channelData = audioBuffer.getChannelData(0);
+            const dataView = new DataView(pcmData.buffer);
+            for (let i = 0; i < pcmData.length / 2; i++) { channelData[i] = dataView.getInt16(i * 2, true) / 32768.0; }
+            const source = audioContext.createBufferSource();
+            source.buffer = audioBuffer;
+            source.connect(audioContext.destination);
+            source.onended = playFromQueue;
+            const startTime = audioContext.currentTime;
+            source.start(startTime);
+            visemeQueue.forEach(visemeData => { const { time, shape } = visemeData; setTimeout(() => { applyViseme(shape); }, (time * 1000)); });
+        }
+        function triggerBlink() { if (isPlaying || !headMesh?.morphTargetDictionary) return; const blinkL = headMesh.morphTargetDictionary['eyeBlinkLeft']; const blinkR = headMesh.morphTargetDictionary['eyeBlinkRight']; headMesh.morphTargetInfluences[blinkL] = 1; headMesh.morphTargetInfluences[blinkR] = 1; setTimeout(() => { if (headMesh?.morphTargetInfluences) { headMesh.morphTargetInfluences[blinkL] = 0; headMesh.morphTargetInfluences[blinkR] = 0; } }, 150); }
+        function startAutoBlink() { setInterval(triggerBlink, 3000 + Math.random() * 2000); }
+        document.getElementById('openChatDropdownBtn').onclick = () => { document.getElementById('chatDropdown').style.display = 'flex'; document.getElementById('openChatDropdownBtn').style.display = 'none'; };
+        document.getElementById('closeChatDropdownBtn').onclick = () => { document.getElementById('chatDropdown').style.display = 'none'; document.getElementById('openChatDropdownBtn').style.display = 'block'; };
+        document.getElementById('chatDropdownInput').onsubmit = (e) => { e.preventDefault(); const input = document.getElementById('chatDropdownTextInput'); const text = input.value.trim(); if (text && !isPlaying) { addUserMessage(text); sendToServer(text); input.value = ''; } };
+        function addMessageToChat(text, className, prefix) { const chatContent = document.getElementById('chatDropdownContent'); const msg = document.createElement('div'); msg.className = `chat-message ${className}`; msg.textContent = `${prefix} ${text}`; chatContent.appendChild(msg); chatContent.scrollTop = chatContent.scrollHeight; }
+        const addTTSMessage = (text) => addMessageToChat(text, 'tts-message', '🗣️');
+        const addUserMessage = (text) => addMessageToChat(text, 'user-message', '📝');
+        
+    </script>
+</body>
+</html>

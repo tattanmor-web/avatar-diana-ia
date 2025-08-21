@@ -1,0 +1,22 @@
+# .gitignore
+
+# Entorno Virtual de Python
+venv/
+env/
+
+# Archivos de Secretos
+.env
+
+# Base de datos local
+db.sqlite3
+
+# Caché de Python
+__pycache__/
+*.pyc
+
+# Archivos estáticos recolectados
+staticfiles/
+
+# Archivos de IDEs
+.idea/
+.vscode/
